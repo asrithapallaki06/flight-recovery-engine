@@ -28,10 +28,23 @@ def main() -> dict:
     X_test, _ = build_features(test, categories)
     y_train, y_test = train["DEP_DEL15"].astype(int), test["DEP_DEL15"].astype(int)
 
-    model = XGBClassifier(n_estimators=300, max_depth=4, learning_rate=0.05,
-                          subsample=0.9, colsample_bytree=0.9, eval_metric="logloss")
+    # Hold back the last 15% of training days to decide when to stop adding trees.
+    # Without this the model keeps memorizing the training months and does worse later.
+    val_cut = sorted(train["FL_DATE"].unique())[int(train["FL_DATE"].nunique() * 0.85)]
+    fit_mask = (train["FL_DATE"] < val_cut).to_numpy()
+    model = XGBClassifier(n_estimators=2000, max_depth=4, learning_rate=0.05, min_child_weight=20,
+                          subsample=0.8, colsample_bytree=0.8, reg_lambda=5.0,
+                          eval_metric="logloss", early_stopping_rounds=100)
+    model.fit(X_train[fit_mask], y_train[fit_mask],
+              eval_set=[(X_train[~fit_mask], y_train[~fit_mask])], verbose=False)
+    best_trees = model.best_iteration + 1
+    # Refit on all training days with the tree count that worked best.
+    model = XGBClassifier(n_estimators=best_trees, max_depth=4, learning_rate=0.05, min_child_weight=20,
+                          subsample=0.8, colsample_bytree=0.8, reg_lambda=5.0, eval_metric="logloss")
     model.fit(X_train, y_train)
     p_model = model.predict_proba(X_test)[:, 1]
+    importance = model.get_booster().get_score(importance_type="gain")
+    top_features = sorted(importance, key=importance.get, reverse=True)[:6]
 
     hourly_rate = train.groupby("HOUR")["DEP_DEL15"].mean()
     p_base = test["HOUR"].map(hourly_rate).fillna(y_train.mean()).to_numpy()
@@ -48,6 +61,8 @@ def main() -> dict:
         "baseline_auc": round(float(roc_auc_score(y_test, p_base)), 3),
         "model_brier": round(float(brier_score_loss(y_test, p_model)), 4),
         "baseline_brier": round(float(brier_score_loss(y_test, p_base)), 4),
+        "trees": best_trees,
+        "top_features": top_features,
     }
     model.save_model(MODEL_PATH)
     MODEL_META_PATH.write_text(json.dumps({

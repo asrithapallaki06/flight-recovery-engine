@@ -63,7 +63,7 @@ def test_open_meteo_response_becomes_hourly_weather():
 
 def test_downloaded_format_trains_the_model(tmp_path, monkeypatch):
     """Cleaned BTS + weather data must flow through the same feature builder as sample data."""
-    from app.predictor.features import build_features
+    from app.predictor.features import add_weather_history, build_features
 
     flights = download_bts.clean_bts(bts_sample("2025-06-01"))
     flights["HOUR"] = flights["CRS_DEP_TIME"] // 100
@@ -72,6 +72,6 @@ def test_downloaded_format_trains_the_model(tmp_path, monkeypatch):
         "temperature_2m": [80.0] * 24, "precipitation": [0.0] * 24,
         "wind_speed_10m": [8.0] * 24, "weather_code": [0] * 24,
     }})
-    joined = flights.merge(weather, left_on=["FL_DATE", "HOUR"], right_on=["DATE", "HOUR"])
+    joined = flights.merge(add_weather_history(weather), left_on=["FL_DATE", "HOUR"], right_on=["DATE", "HOUR"])
     X, _ = build_features(joined)
     assert len(X) == 1 and "THUNDER" in X.columns

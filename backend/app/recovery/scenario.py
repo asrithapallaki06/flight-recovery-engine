@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from app.config import HUB, MAX_DUTY_MINUTES, MIN_TURN_MINUTES, REPORT_MINUTES, SPOKES
+from app.predictor.features import add_weather_history
 from app.predictor.model import predict_risk
 from app.recovery.models import Crew, Leg
 
@@ -69,7 +70,8 @@ def storm_weather(gs_start: int, gs_end: int) -> pd.DataFrame:
         rows.append({"HOUR": hour, "TEMP_F": 88 if 11 <= hour <= 18 else 76,
                      "PRECIP_IN": 0.8 if storm else 0.0, "WIND_KT": 25 if storm else 8,
                      "VIS_MI": 1.5 if storm else 10, "THUNDER": int(storm)})
-    return pd.DataFrame(rows)
+    weather = add_weather_history(pd.DataFrame(rows).assign(DATE=SIM_DATE))
+    return weather.drop(columns=["DATE"])
 
 
 def score_risk(legs: list[Leg], weather: pd.DataFrame) -> None:
