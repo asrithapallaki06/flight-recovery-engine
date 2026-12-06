@@ -4,7 +4,7 @@
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 A simulation of how an airline reassigns its crews after a thunderstorm shuts down Atlanta.
-It compares three recovery strategies, and an optimizer built on Google OR-Tools cancels 44%
+It compares three recovery strategies, and an optimizer built on Google OR-Tools cancels 48%
 fewer flights than keeping crews on their original plans.
 
 ![Dashboard switching between recovery strategies](docs/demo.gif)
@@ -28,14 +28,16 @@ one hub, one day, a ground stop, and the duty rules crews have to follow.
 | Greedy | Flight by flight, take the first legal crew on the ground | Sends tired crews to cities they can't legally fly home from |
 | Optimizer | Every hour, solves one assignment problem across all open flights and crews | Slower, though still under a second per hour of the day |
 
-Three things make the optimizer work:
+Two things make the optimizer work:
 
 - **It looks ahead.** It won't send a crew out unless that crew will still have enough duty time
   left to fly back to the hub. This is what keeps crews from getting stranded.
 - **It plans an hour at a time.** Deciding all of an hour's flights together keeps it from using
   up a crew on an easy flight when a harder one needs it more.
-- **It uses delay predictions.** An XGBoost model estimates each flight's chance of running late,
-  and the optimizer saves extra duty time for the risky ones.
+
+It can also use delay predictions: an XGBoost model estimates each flight's chance of running
+late, and the optimizer prefers crews with spare duty time for the risky ones. As the results
+show, this didn't end up saving flights.
 
 The core of the scoring, simplified from `backend/app/recovery/strategies.py`:
 
@@ -55,26 +57,34 @@ Across ten ground stops, ranging from 2 to 5 hours with 0 to 8 reserve crews:
 
 | Strategy | Flights cancelled | vs. holding the plan |
 | --- | ---: | ---: |
-| Hold the plan | 173 | |
-| Greedy | 149 | 14% fewer |
-| Optimizer | 100 | 42% fewer |
-| Optimizer + delay model | 97 | 44% fewer |
+| Hold the plan | 164 | |
+| Greedy | 160 | 2% fewer |
+| Optimizer | 86 | 48% fewer |
+| Optimizer + delay model | 87 | 47% fewer |
 
 Greedy barely beats doing nothing. It strands crews early in the recovery, and those crews'
-flights cancel later in the day. The delay model helps, but only by about 3%. `scripts/benchmark.py`
-reproduces all of these numbers.
+flights cancel later in the day.
+
+The delay model surprised me. It predicts delays well (see below), but it doesn't save flights.
+My first version made things worse: it treated a crew without a full safety cushion almost like
+a crew that couldn't get home, so the optimizer cancelled flights rather than use them. I changed
+the cushion to a soft preference and tuned its size on a separate set of ten ground stops, so the
+results above weren't tuned to the test (`scripts/tune_cushion.py`). The best setting roughly ties
+with not using the model, 87 against 86. Smaller penalties always did better, which suggests
+the look-ahead rule already protects crews and extra caution only costs flights.
+`scripts/benchmark.py` reproduces all of these numbers.
 
 ## Speed
 
 Re-planning has to keep up with a schedule that changes every few minutes, so I timed it
-across the same ten ground stops, five runs each, on my MacBook [MODEL]:
+across the same ten ground stops, five runs each, on an Apple silicon MacBook:
 
 | What's timed | Median | p95 |
 | --- | ---: | ---: |
-| Optimizer re-plans a full 186-flight day | [X] ms | [X] ms |
-| One hourly CP-SAT solve | [X] ms | [X] ms |
-| Full API request (all strategies, scored) | [X] ms | [X] ms |
-| Greedy, for comparison | [X] ms | [X] ms |
+| Optimizer re-plans a full 186-flight day | 101 ms | 125 ms |
+| One hourly CP-SAT solve | 0.4 ms | 26 ms |
+| Full API request (all strategies, scored) | 127 ms | 152 ms |
+| Greedy, for comparison | 2.5 ms | 2.5 ms |
 
 The optimizer is much slower than greedy but cancels a third fewer flights, which is an easy
 trade when a single cancellation costs far more than a fraction of a second. `scripts/timing.py`
@@ -105,8 +115,13 @@ flowchart LR
     F --> G[React dashboard]
 ```
 
-- **Delay model:** XGBoost trained on 18,772 hub departures with weather. On later dates it scores
-  an AUC of 0.671, against 0.599 for a baseline that only uses the hour of day.
+- **Delay model:** XGBoost trained on 65,979 real ATL departures from June to August 2025 (U.S.
+  DOT on-time data) with hourly weather, and tested on the 16,270 flights from mid-August on.
+  It scores an AUC of 0.701, against 0.664 for a baseline that only uses the hour of
+  day. My first version lost to that baseline. Two changes fixed it: dropping the month (the
+  test month was never in training) and adding the weather from the previous 3 hours, since
+  delays pile up after a storm passes. Rain in the last 3 hours is now its second most useful
+  signal, after the hour.
 - **Scenario:** 186 flights between ATL and 25 cities, flown by 61 planned crews plus reserves.
   Surprise holding delays are applied the same way to every strategy, so the comparison is fair.
 - **Legality checker:** every plan is replayed against simplified FAA duty rules (a 13-hour duty

@@ -17,8 +17,8 @@ from app.recovery.rules import can_fly, duty_left_after, fly
 # r * RISK_CUSHION_MINUTES of spare duty beyond the trip home; a crew without it loses
 # RISK_CUSHION_PENALTY points. Tuned with scripts/tune_cushion.py on storms that are
 # NOT the ones benchmark.py reports, so the reported results aren't tuned to the test.
-RISK_CUSHION_MINUTES = 30
-RISK_CUSHION_PENALTY = 100
+RISK_CUSHION_MINUTES = 60
+RISK_CUSHION_PENALTY = 25
 
 
 def original_plan(legs: list[Leg], crews: list[Crew]) -> list[Assignment]:
