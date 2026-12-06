@@ -64,6 +64,22 @@ Greedy barely beats doing nothing. It strands crews early in the recovery, and t
 flights cancel later in the day. The delay model helps, but only by about 3%. `scripts/benchmark.py`
 reproduces all of these numbers.
 
+## Speed
+
+Re-planning has to keep up with a schedule that changes every few minutes, so I timed it
+across the same ten ground stops, five runs each, on my MacBook [MODEL]:
+
+| What's timed | Median | p95 |
+| --- | ---: | ---: |
+| Optimizer re-plans a full 186-flight day | [X] ms | [X] ms |
+| One hourly CP-SAT solve | [X] ms | [X] ms |
+| Full API request (all strategies, scored) | [X] ms | [X] ms |
+| Greedy, for comparison | [X] ms | [X] ms |
+
+The optimizer is much slower than greedy but cancels a third fewer flights, which is an easy
+trade when a single cancellation costs far more than a fraction of a second. `scripts/timing.py`
+reproduces these numbers.
+
 ## The dashboard
 
 The crew timeline shows one row per crew and one bar per flight across the day. Amber bars left
@@ -138,10 +154,22 @@ backend/app/
     scenario.py         builds the day and applies the ground stop
     strategies.py       hold, greedy, and the optimizer
     simulate.py         runs and scores all three
-backend/tests/          21 tests
+backend/tests/          25 tests
 frontend/src/components CrewTimeline, DeparturesBoard, Scoreboard, BacklogChart
-scripts/                benchmark.py, download_bts.py
+scripts/                benchmark.py, timing.py, download_bts.py
 ```
+
+## Deploying
+
+The API runs on Render and the dashboard on Vercel, both on free plans.
+
+1. Train on real data (see below) and commit `backend/datasets/delay_model.json` and
+   `delay_model_meta.json`. The Docker image uses them instead of training on sample data.
+2. **API:** in Render, choose New > Blueprint and pick this repo. `render.yaml` does the rest.
+3. **Dashboard:** in Vercel, import the repo with `frontend` as the root directory.
+   `frontend/vercel.json` forwards `/api` calls to the Render URL.
+
+The free Render plan sleeps after 15 minutes idle, so the first request can take about a minute.
 
 ## Tests
 

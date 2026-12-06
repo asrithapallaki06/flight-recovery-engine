@@ -7,8 +7,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 COPY tests ./tests
-# Generate sample data and train the model at build time, so the API starts instantly.
-RUN python -m app.data.generate && python -m app.predictor.train
+COPY datasets ./datasets
+# Use the committed real-data model if it's there. Otherwise build sample data
+# and train at build time, so the API still starts instantly.
+RUN if [ ! -f datasets/delay_model.json ]; then \
+      python -m app.data.generate && python -m app.predictor.train; fi
 
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Render and other hosts pass the port in $PORT.
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

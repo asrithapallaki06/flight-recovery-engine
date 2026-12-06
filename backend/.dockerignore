@@ -3,3 +3,5 @@ __pycache__
 datasets/*.csv
 datasets/*.json
 datasets/*.txt
+!datasets/delay_model.json
+!datasets/delay_model_meta.json

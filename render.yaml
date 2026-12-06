@@ -1,0 +1,10 @@
+# Render Blueprint: deploys the API from backend/Dockerfile on the free plan.
+# In Render: New > Blueprint > pick this repo.
+services:
+  - type: web
+    name: irrops-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health

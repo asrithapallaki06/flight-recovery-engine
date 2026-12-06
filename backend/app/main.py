@@ -3,6 +3,8 @@
 Run locally:  uvicorn app.main:app --reload   (from the backend folder)
 Interactive docs then live at http://localhost:8000/docs
 """
+import os
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -14,9 +16,12 @@ from app.recovery.simulate import format_time, run
 app = FastAPI(title="Flight Recovery Engine", version="1.0.0")
 
 # Allow the React dev server (port 5173) to call this API from the browser.
+# In production, add the deployed site with ALLOWED_ORIGINS="https://a.com,https://b.com".
+ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+ORIGINS += [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )

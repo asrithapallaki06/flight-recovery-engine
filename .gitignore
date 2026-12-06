@@ -10,6 +10,9 @@ backend/datasets/*.csv
 backend/datasets/*.json
 backend/datasets/*.txt
 backend/datasets/raw/
+# Keep the trained model so the deployed API uses the real-data model
+!backend/datasets/delay_model.json
+!backend/datasets/delay_model_meta.json
 
 # Node / frontend
 frontend/node_modules/
