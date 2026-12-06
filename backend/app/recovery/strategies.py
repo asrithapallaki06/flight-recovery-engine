@@ -13,9 +13,12 @@ from app.config import BATCH_MINUTES, HUB, MAX_DELAY_MINUTES, MIN_TURN_MINUTES
 from app.recovery.models import Assignment, Crew, Leg
 from app.recovery.rules import can_fly, duty_left_after, fly
 
-# A 100%-risk flight reserves an extra 30 minutes of duty. Tested 30/60/90 across
-# ten scenarios; 30 gave the fewest cancellations.
+# How the delay model shapes crew choice. A flight with risk r prefers crews with
+# r * RISK_CUSHION_MINUTES of spare duty beyond the trip home; a crew without it loses
+# RISK_CUSHION_PENALTY points. Tuned with scripts/tune_cushion.py on storms that are
+# NOT the ones benchmark.py reports, so the reported results aren't tuned to the test.
 RISK_CUSHION_MINUTES = 30
+RISK_CUSHION_PENALTY = 100
 
 
 def original_plan(legs: list[Leg], crews: list[Crew]) -> list[Assignment]:
@@ -58,7 +61,9 @@ def _return_leg_block(leg: Leg) -> int:
     return leg.block if leg.origin == HUB else 0
 
 
-def optimized(legs: list[Leg], crews: list[Crew], use_risk: bool = True) -> list[Assignment]:
+def optimized(legs: list[Leg], crews: list[Crew], use_risk: bool = True,
+              cushion_minutes: int = RISK_CUSHION_MINUTES, cushion_penalty: int = RISK_CUSHION_PENALTY,
+              ) -> list[Assignment]:
     open_legs = {l.id: l for l in legs}
     plan: list[Assignment] = []
     t = min(l.earliest_dep for l in legs)
@@ -91,11 +96,12 @@ def optimized(legs: list[Leg], crews: list[Crew], use_risk: bool = True) -> list
                     score -= 40          # save reserves for when they're really needed
                 # Look ahead: don't send a crew out that can't legally come back.
                 needed = _return_leg_block(leg) + MIN_TURN_MINUTES
-                # Use the delay model: a risky flight may land late, so the crew
-                # needs a cushion of duty time on top of the return trip.
-                if use_risk:
-                    needed += int(leg.risk * RISK_CUSHION_MINUTES)
                 score += 400 if left >= needed else -700
+                # Use the delay model: a risky flight may land late, so prefer crews with
+                # spare duty time beyond the return trip. This is a preference, not a rule:
+                # a tight crew still beats cancelling the flight.
+                if use_risk and left < needed + leg.risk * cushion_minutes:
+                    score -= cushion_penalty
                 var = model.NewBoolVar(f"x_{leg.id}_{crew.id}")
                 options.append((var, leg, crew, dep, score))
 
