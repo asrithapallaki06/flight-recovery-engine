@@ -7,6 +7,8 @@ A simulation of how an airline reassigns its crews after a thunderstorm shuts do
 It compares three recovery strategies, and an optimizer built on Google OR-Tools cancels 48%
 fewer flights than keeping crews on their original plans.
 
+**Live demo:** https://flight-recovery-engine.vercel.app (the first run can take up to a minute while the free server wakes up)
+
 ![Dashboard switching between recovery strategies](docs/demo.gif)
 
 ## Why I built this
